@@ -12,6 +12,8 @@
   <canvas id="gl"></canvas>
   <div id="vignette"></div>
   <div id="dmg-layer"></div>
+  <div id="crosshair" hidden><span></span></div>
+  <div id="focus-marker" hidden>集火鎖定</div>
 
   <header id="topbar">
     <div class="brand">
@@ -35,14 +37,18 @@
       <div class="bar fleet-bar"><div id="fleet-hp"></div></div>
       <div class="combatant-sub" id="fleet-sub"></div>
     </div>
+    <div id="perk-bar" aria-label="已選強化"></div>
     <div id="battle-log"></div>
+    <div id="joystick" aria-label="旗艦移動搖桿"><div id="joystick-knob"></div><span>旗艦移動</span></div>
+    <button id="btn-salvo" aria-label="主炮齊射"><b>主炮齊射</b><small>空白鍵</small><span id="salvo-cd"></span></button>
     <div id="skill-row"></div>
     <div id="battle-controls">
+      <button id="btn-story" class="ctl">劇情<span id="story-badge" hidden></span></button>
       <button id="btn-speed" class="ctl">速度 1×</button>
       <button id="btn-auto" class="ctl">AUTO 關</button>
       <button id="btn-camera" class="ctl">鏡頭重置</button>
     </div>
-    <div id="drag-hint">拖曳旋轉鏡頭 · 滾輪／雙指縮放</div>
+    <div id="drag-hint">WASD／搖桿移動旗艦 · 點擊敵艦集火 · 空白鍵齊射 · 拖曳旋轉鏡頭</div>
   </section>
 
   <main id="panel" hidden>

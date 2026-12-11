@@ -263,6 +263,17 @@ export class BattleScene {
     this.frigate.position.set(-8.6, -2.3, 4.8); this.frigate.rotation.y = -.05;
     this.fleet.add(this.flagship, this.cruiser, this.frigate);
     this.playerShips = [this.flagship, this.cruiser, this.frigate];
+    this.playerBase = this.playerShips.map(ship => ship.position.clone());
+    // 手動操控狀態：offset 為旗艦相對基準位置的位移（x 前後、z 左右）
+    this.manual = true; this.paused = false;
+    this.moveVec = new THREE.Vector2(); this.flagOffset = new THREE.Vector2();
+    this.flagVel = new THREE.Vector2(); this.followOffset = new THREE.Vector2();
+    this.focusOn = false;
+    this.focusRing = new THREE.Mesh(
+      new THREE.TorusGeometry(2.7, .06, 8, 42),
+      new THREE.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    this.focusRing.visible = false; this.scene.add(this.focusRing);
 
     // 護盾泡
     this.shield = new THREE.Mesh(
@@ -387,7 +398,8 @@ export class BattleScene {
     if (this.enemyGroup) { this.scene.remove(this.enemyGroup); }
     const g = new THREE.Group(); this.enemyShips = [];
     const add = (ship, x, y, z, ry = Math.PI + .14) => {
-      ship.position.set(x, y, z); ship.rotation.y = ry; g.add(ship); this.enemyShips.push(ship); return ship;
+      ship.position.set(x, y, z); ship.rotation.y = ry; ship.userData.baseY = y;
+      g.add(ship); this.enemyShips.push(ship); return ship;
     };
     if (type === 'drone') {
       for (let i = 0; i < 5; i++)
@@ -476,7 +488,7 @@ export class BattleScene {
   }
 
   enemyFire() {
-    const target = new THREE.Vector3(-9.4, .3, 0);
+    const target = this.flagship.position.clone();
     for (const ship of this.enemyShips) for (const t of (ship.userData.turrets || []).slice(0, 2)) {
       t.userData.recoil = 1;
       for (const mz of t.userData.muzzles) {
@@ -490,7 +502,7 @@ export class BattleScene {
 
   launchMissiles(count = 4, fromEnemy = false) {
     const ships = fromEnemy ? this.enemyShips.slice(0, 1) : [this.cruiser, this.flagship];
-    const target = fromEnemy ? new THREE.Vector3(-9.4, .3, 0) : this.enemyCenter();
+    const target = fromEnemy ? this.flagship.position.clone() : this.enemyCenter();
     for (let i = 0; i < count; i++) {
       const ship = ships[i % ships.length];
       const anchors = ship.userData.vls || [];
@@ -575,6 +587,33 @@ export class BattleScene {
 
   setShield(on) { this.shieldOn = on; }
 
+  setManualControl(on) { this.manual = on; if (!on) this.moveVec.set(0, 0); }
+  setPaused(on) { this.paused = on; }
+  setMoveVector(forward, lateral) {
+    const v = new THREE.Vector2(forward, lateral);
+    if (v.length() > 1) v.normalize();
+    this.moveVec.copy(v);
+  }
+  setFocus(on) { this.focusOn = on; this.focusRing.visible = on; }
+  resetFlagship() { this.flagOffset.set(0, 0); this.flagVel.set(0, 0); this.followOffset.set(0, 0); }
+  salvo() {
+    this.fireVolley();
+    setTimeout(() => { if (!this.paused) this.fireVolley(); }, 160);
+    this.burst(this.enemyCenter(), { count: 34, color: 0xffd9a0, speed: 7, life: .8, size: .16 });
+    this.shake = Math.max(this.shake, .42);
+  }
+  // 移動實際影響戰鬥：越接近敵艦火力加成越高，橫移速度帶來閃避
+  getCombatState() {
+    const dist = this.flagship.position.distanceTo(this.enemyCenter());
+    const speed = this.flagVel.length();
+    return {
+      distance: dist,
+      rangeBonus: THREE.MathUtils.clamp((21 - dist) / 11, 0, 1) * .45,
+      evasion: THREE.MathUtils.clamp(speed / 6, 0, 1) * .38,
+      speed
+    };
+  }
+
   project(v3) {
     const v = v3.clone().project(this.camera);
     return { x: (v.x * .5 + .5) * innerWidth, y: (-v.y * .5 + .5) * innerHeight, behind: v.z > 1 };
@@ -583,7 +622,7 @@ export class BattleScene {
   loop() {
     requestAnimationFrame(this.loop);
     const rawDt = Math.min(this.clock.getDelta(), .05);
-    const dt = rawDt * this.speed;
+    const dt = this.paused ? 0 : rawDt * this.speed;
     this.time += dt;
     const t = this.time;
 
@@ -602,20 +641,51 @@ export class BattleScene {
     );
     this.camera.lookAt(0, .2, 0);
 
+    // 旗艦移動：手動輸入或 AUTO 自動機動，護航艦延遲跟隨
+    if (dt > 0) {
+      const desired = new THREE.Vector2();
+      if (this.manual) desired.copy(this.moveVec).multiplyScalar(5.6);
+      else {
+        const tx = Math.sin(t * .32) * 1.7, tz = Math.sin(t * .47 + 1.2) * 2.4;
+        desired.set((tx - this.flagOffset.x) * 1.4, (tz - this.flagOffset.y) * 1.4);
+        if (desired.length() > 2.6) desired.setLength(2.6);
+      }
+      this.flagVel.lerp(desired, Math.min(1, dt * 4.2));
+      this.flagOffset.addScaledVector(this.flagVel, dt);
+      this.flagOffset.x = THREE.MathUtils.clamp(this.flagOffset.x, -2.6, 4.2);
+      this.flagOffset.y = THREE.MathUtils.clamp(this.flagOffset.y, -4.6, 4.6);
+      this.followOffset.lerp(this.flagOffset, Math.min(1, dt * 1.7));
+    }
+    const followScale = [1, .48, .62];
+    this.playerShips.forEach((ship, i) => {
+      const off = i === 0 ? this.flagOffset : this.followOffset;
+      ship.position.x = this.playerBase[i].x + off.x * followScale[i];
+      ship.position.z = this.playerBase[i].z + off.y * followScale[i];
+    });
+    this.flagship.rotation.y = -.12 - this.flagVel.y * .045;
+    this.flagship.rotation.x = THREE.MathUtils.clamp(this.flagVel.y * .05, -.24, .24);
+    this.shield.position.set(-9.4 + this.followOffset.x * .55, .3, this.followOffset.y * .55);
+    if (this.focusOn) {
+      this.focusRing.position.copy(this.enemyCenter());
+      this.focusRing.lookAt(this.camera.position);
+      const pulse = 1 + Math.sin(t * 6) * .07;
+      this.focusRing.scale.setScalar(pulse);
+    }
+
     // 艦船浮動與雷達
-    const bob = (ship, phase, amp = .14) => {
-      ship.position.y += Math.sin(t * .7 + phase) * amp * dt;
-      ship.rotation.z = Math.sin(t * .5 + phase) * .018;
+    const bob = (ship, phase, amp = .14, baseY = 0) => {
+      ship.position.y = baseY + Math.sin(t * .7 + phase) * amp;
+      if (ship !== this.flagship) ship.rotation.z = Math.sin(t * .5 + phase) * .018;
       if (ship.userData.radar) ship.userData.radar.rotation.y = t * 1.4 + phase;
       for (const f of ship.userData.flames || []) f.scale.set(1, .85 + Math.sin(t * 22 + phase) * .22, 1);
     };
-    this.playerShips.forEach((s, i) => bob(s, i * 2.1));
-    this.enemyShips.forEach((s, i) => bob(s, i * 1.7 + 4, .1));
+    this.playerShips.forEach((s, i) => bob(s, i * 2.1, .14, this.playerBase[i].y));
+    this.enemyShips.forEach((s, i) => bob(s, i * 1.7 + 4, .1, s.userData.baseY || 0));
     if (this.port) this.port.rotation.z += dt * .02;
     if (this.planet) this.planet.rotation.y += dt * .004;
 
     this.aimTurrets(this.playerShips, this.enemyCenter(), dt);
-    this.aimTurrets(this.enemyShips, new THREE.Vector3(-9.4, .3, 0), dt);
+    this.aimTurrets(this.enemyShips, this.flagship.position, dt);
 
     // 武器節奏
     this.timers.volley -= dt; this.timers.missile -= dt;
@@ -711,7 +781,7 @@ export class BattleScene {
     this.shield.material.opacity += (targetOp - this.shield.material.opacity) * Math.min(1, dt * 6);
     this.shield.rotation.y = t * .25;
 
-    if (this.hooks.onFrame) this.hooks.onFrame(dt, rawDt);
+    if (!this.paused && this.hooks.onFrame) this.hooks.onFrame(dt, rawDt);
     this.renderer.render(this.scene, this.camera);
   }
 }

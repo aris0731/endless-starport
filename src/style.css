@@ -167,3 +167,73 @@ table.rank tr.me td{color:#ffd9a0;font-weight:800;background:rgba(255,122,38,.08
   #panel{left:10px;right:10px;width:auto;top:calc(112px + env(safe-area-inset-top))}
   .tab{font-size:12px;letter-spacing:.05em}
 }
+
+/* 手動戰鬥：搖桿、齊射、集火、強化列 */
+#crosshair{position:absolute;z-index:8;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;
+  border:1.5px solid rgba(255,176,46,.9);border-radius:50%;box-shadow:0 0 10px rgba(255,122,38,.45)}
+#crosshair span{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:var(--amber);transform:rotate(45deg)}
+#crosshair::before,#crosshair::after{content:"";position:absolute;background:rgba(255,176,46,.9)}
+#crosshair::before{left:50%;top:-7px;width:1.5px;height:48px}
+#crosshair::after{top:50%;left:-7px;height:1.5px;width:48px}
+#focus-marker{position:absolute;z-index:8;transform:translate(-50%,-130%);pointer-events:none;color:#ffd9a0;
+  font-size:11px;font-weight:900;letter-spacing:.24em;text-shadow:0 1px 4px #000;padding:3px 8px;
+  border:1px solid var(--orange);background:rgba(40,20,8,.72);clip-path:var(--cut)}
+#perk-bar{position:absolute;left:14px;top:calc(84px + env(safe-area-inset-top));display:flex;flex-wrap:wrap;gap:5px;
+  max-width:min(430px,52vw);pointer-events:none}
+.perk-chip{background:rgba(24,30,20,.92);border:1px solid #6f8f4f;color:#d8efc0;font-size:11px;font-weight:800;
+  padding:4px 8px;clip-path:var(--cut);letter-spacing:.04em}
+.perk-chip b{color:var(--amber)}
+#joystick{position:absolute;left:20px;bottom:calc(92px + env(safe-area-inset-bottom));width:118px;height:118px;
+  border:1.5px solid rgba(154,167,180,.65);border-radius:50%;pointer-events:auto;touch-action:none;
+  background:radial-gradient(circle,rgba(87,215,232,.08) 0 34%,rgba(10,15,20,.58) 35% 100%);
+  box-shadow:inset 0 0 24px rgba(0,0,0,.55),0 8px 24px rgba(0,0,0,.35)}
+#joystick::before,#joystick::after{content:"";position:absolute;background:rgba(154,167,180,.35)}
+#joystick::before{left:50%;top:8px;bottom:8px;width:1px}
+#joystick::after{top:50%;left:8px;right:8px;height:1px}
+#joystick span{position:absolute;left:0;right:0;bottom:-19px;text-align:center;font-size:10.5px;color:var(--muted);letter-spacing:.28em}
+#joystick-knob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#5b6b7a,#202a34 68%);border:1.5px solid var(--cyan);
+  box-shadow:0 4px 14px rgba(0,0,0,.55),0 0 12px rgba(87,215,232,.28);z-index:1}
+body.auto-mode #joystick,body.auto-mode #btn-salvo{opacity:.42}
+#btn-salvo{position:absolute;right:14px;bottom:calc(218px + env(safe-area-inset-bottom));width:104px;height:64px;
+  pointer-events:auto;background:linear-gradient(160deg,#8a3c12,#4a2410);border:1.5px solid var(--orange);
+  clip-path:var(--cut);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;
+  box-shadow:0 0 18px rgba(255,122,38,.3)}
+#btn-salvo b{font-size:16px;letter-spacing:.14em;color:#ffe3b3}
+#btn-salvo small{font-size:10px;color:#f2b183;letter-spacing:.2em}
+#btn-salvo:active{transform:translateY(1px)}
+#btn-salvo:disabled{cursor:default;filter:saturate(.45)}
+#salvo-cd{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-weight:800;font-size:13px}
+#salvo-cd:empty{display:none}
+#battle-controls{bottom:calc(292px + env(safe-area-inset-bottom))}
+#btn-story{position:relative}
+#story-badge{position:absolute;top:-4px;right:-4px;width:10px;height:10px;background:var(--red);transform:rotate(45deg)}
+.fleet-box{bottom:calc(238px + env(safe-area-inset-bottom))}
+#battle-log{left:154px;bottom:calc(104px + env(safe-area-inset-bottom));width:min(300px,42vw)}
+
+/* 三選一強化與劇情 */
+.modal.wide{width:min(760px,100%)}
+.perk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin-top:14px}
+.perk-card{text-align:left;background:linear-gradient(165deg,rgba(38,48,58,.96),rgba(15,20,26,.96));
+  border:1px solid var(--line2);clip-path:var(--cut);padding:16px 14px 14px;min-height:178px;
+  display:flex;flex-direction:column;gap:7px;transition:transform .14s,border-color .14s}
+.perk-card:hover,.perk-card:focus-visible{transform:translateY(-3px);border-color:var(--amber);outline:none}
+.perk-card .perk-ico{font-size:30px;line-height:1;color:var(--amber)}
+.perk-card h3{margin:0;font-size:17px;letter-spacing:.08em}
+.perk-card p{margin:0;flex:1}
+.perk-card .owned{font-size:11.5px;color:var(--cyan);font-weight:800;letter-spacing:.08em}
+.story-speaker{color:var(--cyan);font-weight:900;letter-spacing:.2em;font-size:12.5px;margin:14px 0 6px}
+.story-text{font-size:16px!important;color:var(--text)!important;line-height:1.85!important;min-height:86px}
+.story-progress{font-size:11.5px;color:var(--muted);letter-spacing:.18em}
+.choice-desc{display:block;font-size:11.5px;font-weight:600;opacity:.82;margin-top:3px}
+@media(max-width:720px){
+  #perk-bar{top:calc(118px + env(safe-area-inset-top));max-width:44vw}
+  .perk-chip{font-size:10px;padding:3px 6px}
+  #joystick{width:104px;height:104px;left:14px;bottom:calc(88px + env(safe-area-inset-bottom))}
+  #btn-salvo{width:92px;height:58px;bottom:calc(202px + env(safe-area-inset-bottom))}
+  #battle-controls{bottom:calc(268px + env(safe-area-inset-bottom));max-width:96vw;flex-wrap:wrap;justify-content:flex-end}
+  .fleet-box{bottom:calc(268px + env(safe-area-inset-bottom))}
+  .perk-grid{grid-template-columns:1fr}
+  .perk-card{min-height:0}
+  .story-text{font-size:15px!important}
+}

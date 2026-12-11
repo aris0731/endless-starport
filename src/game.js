@@ -97,6 +97,77 @@ const EVENTS = [
     ] }
 ];
 
+// 每波三選一強化：可疊加，存於 S.perks
+const PERKS = [
+  { id: 'firepower', icon: '✦', name: '主炮增幅', desc: '全艦隊火力 +12%' },
+  { id: 'shield', icon: '⬢', name: '護盾擴容', desc: '艦隊耐久上限 +15%，並立即修復 20%' },
+  { id: 'missiles', icon: '➤', name: '飛彈齊射模組', desc: '主炮齊射冷卻 -15%、齊射傷害 +30%' },
+  { id: 'crit', icon: '◎', name: '弱點瞄準', desc: '暴擊率提升，暴擊傷害 +25%' },
+  { id: 'repair', icon: '✚', name: '奈米維修群', desc: '立即修復 35% 艦體，自動維修速度 +60%' },
+  { id: 'resources', icon: '◆', name: '採集擴編', desc: '擊破獎勵與掛機採集 +20%' },
+  { id: 'evasion', icon: '≋', name: '機動閃避', desc: '敵方傷害 -9%（與移動閃避疊加）' },
+  { id: 'cache', icon: '▣', name: '戰利品回收', desc: '立即獲得星鑽與合金補給' }
+];
+const perkCount = id => (S.perks && S.perks[id]) || 0;
+
+// 劇情章節：隨星域解鎖，二選一影響資源／永久增益／後續文本
+const STORY = [
+  { id: 'ch1', stage: 1, title: '第一章 · 港外警報',
+    lines: () => [
+      ['港務AI「燈塔」', '指揮官，無盡星港外圍出現掠奪艦訊號。港口防禦圈只剩三成出力。'],
+      ['副官 緋月', '旗艦主炮已充能。我們可以主動迎擊，或先疏散港區貨船——但敵人不會等我們。']
+    ],
+    choices: [
+      { label: '主動迎擊', desc: '艦隊火力永久 +5%', apply: s => { s.story.buffs.dmg += .05; s.story.flags.aggressive = true; return '緋月：「這才是星港的作風。」全艦火力提升。'; } },
+      { label: '掩護疏散', desc: '獲得金幣與榮譽', apply: s => { gain(s, 'credits', 350); gain(s, 'honor', 20); s.story.flags.guardian = true; return '貨船全數脫離，港區居民記住了你的旗艦。金幣 +350、榮譽 +20。'; } }
+    ] },
+  { id: 'ch2', stage: 2, title: '第二章 · 殘骸帶的訊號',
+    lines: s => [
+      ['感測員 小螢', s.story.flags.aggressive ? '上次迎擊的殘骸帶裡，有一段加密求救訊號……來源是失蹤的採礦船「灰雀號」。' : '你掩護過的貨船傳來座標：採礦船「灰雀號」在殘骸帶發出求救訊號。'],
+      ['副官 緋月', '殘骸帶裡可能有埋伏，也可能有整船的合金礦。救，還是不救？']
+    ],
+    choices: [
+      { label: '深入救援', desc: '獲得合金，艦體受損 15%', apply: s => { gain(s, 'alloy', 420); s.fleetHp *= .85; s.story.flags.rescued = true; return '灰雀號船員獲救，礦艙合金全數轉交星港。合金 +420。'; } },
+      { label: '派出無人機偵查', desc: '獲得星鑽', apply: s => { gain(s, 'gems', 60); return '無人機帶回殘骸帶航線圖，賣給商會換得星鑽 +60。灰雀號的訊號……慢慢消失了。'; } }
+    ] },
+  { id: 'ch3', stage: 3, title: '第三章 · 黑市的邀請',
+    lines: s => [
+      ['匿名頻道', s.story.flags.rescued ? '「聽說你救了灰雀號。我們手上有軍規飛彈模組，只賣給……有信用的人。」' : '「星港指揮官，我們有軍規飛彈模組，價格好談——只要你別問來源。」'],
+      ['副官 緋月', '黑市的貨通常有追蹤器。但我們的齊射系統確實需要升級。']
+    ],
+    choices: [
+      { label: '買下模組', desc: '花費 600 金幣，齊射相關強化 +1 層', apply: s => { if (s.credits < 600) return '金幣不足，交易取消。緋月鬆了一口氣。'; s.credits -= 600; s.perks.missiles = (s.perks.missiles || 0) + 1; s.story.flags.blackmarket = true; return '模組裝上旗艦，齊射系統全面升級。'; } },
+      { label: '通報港務局', desc: '獲得榮譽，護盾永久 +6%', apply: s => { gain(s, 'honor', 35); s.story.buffs.hull += .06; return '港務局突襲黑市據點，並為星港加裝了護盾增幅器。榮譽 +35。'; } }
+    ] },
+  { id: 'ch4', stage: 4, title: '第四章 · 靜默航道',
+    lines: () => [
+      ['感測員 小螢', '前方航道所有信標同時熄滅……這不是故障，是有人在「清場」。'],
+      ['副官 緋月', '敵航空母艦的艦載機群正在展開。我們可以搶先突襲，或展開護盾硬撐第一波。']
+    ],
+    choices: [
+      { label: '搶先突襲', desc: '艦隊火力永久 +6%，艦體受損 10%', apply: s => { s.story.buffs.dmg += .06; s.fleetHp *= .9; s.story.flags.ambush = true; return '齊射撕開了艦載機群，緋月在通訊裡大笑。火力永久提升。'; } },
+      { label: '護盾硬撐', desc: '艦隊耐久永久 +8%，立即修復 30%', apply: s => { s.story.buffs.hull += .08; s.fleetHp = Math.min(maxFleetHp(), s.fleetHp + maxFleetHp() * .3); return '第一波攻擊被護盾全數擋下，維修班趁機搶修艦體。'; } }
+    ] },
+  { id: 'ch5', stage: 5, title: '第五章 · 星港的抉擇',
+    lines: s => [
+      ['港務AI「燈塔」', '星港反應爐輸出不足：維持防禦圈，或供應採集與市集，無法兼得。'],
+      ['副官 緋月', s.story.flags.guardian ? '港區居民說，他們信任你的判斷。' : '商會和艦隊都在等你的命令，指揮官。']
+    ],
+    choices: [
+      { label: '優先防禦圈', desc: '艦隊耐久永久 +10%', apply: s => { s.story.buffs.hull += .10; s.story.flags.defense = true; return '防禦圈光芒大盛，星港成為這片星域最難啃的骨頭。'; } },
+      { label: '優先產能', desc: '採集永久 +12%，獲得星鑽', apply: s => { s.story.buffs.harvest += .12; gain(s, 'gems', 80); return '市集燈火通明，採集艦隊全速運轉。星鑽 +80。'; } }
+    ] },
+  { id: 'ch6', stage: 6, title: '第六章 · 無畏艦的陰影',
+    lines: s => [
+      ['感測員 小螢', '偵測到超大型艦體反應……是無畏艦。它的主炮口徑，比我們的旗艦還長。'],
+      ['副官 緋月', s.story.flags.ambush ? '上次突襲的經驗還在。指揮官，下令吧——這次我們主動出擊。' : '退無可退了。星港的存亡，就看這一戰。']
+    ],
+    choices: [
+      { label: '全艦隊決戰', desc: '艦隊火力永久 +10%', apply: s => { s.story.buffs.dmg += .10; s.story.flags.finale = '決戰'; return '全艦隊主炮同時轉向無畏艦。星港的旗幟，在炮火中升起。'; } },
+      { label: '誘敵深入', desc: '獲得大量合金與金幣', apply: s => { gain(s, 'alloy', 900); gain(s, 'credits', 1200); s.story.flags.finale = '誘敵'; return '無畏艦被引入小行星帶，星港趁機回收了整片戰場的資源。'; } }
+    ] }
+];
+
 function defaultState() {
   return {
     credits: 220, alloy: 60, gems: 320, honor: 0,
@@ -108,6 +179,8 @@ function defaultState() {
     market: [], guildDonated: 0, expeditionClaimed: [],
     passXp: 0, passClaimed: [], passPremium: false, monthCardDate: '',
     speed: 1, auto: false, buffHarvestUntil: 0, buffDpsUntil: 0,
+    perks: {}, killsSincePerk: 0,
+    story: { done: [], choices: {}, flags: {}, buffs: { dmg: 0, hull: 0, harvest: 0 } },
     lastSeen: Date.now()
   };
 }
@@ -116,7 +189,17 @@ let S = load();
 function load() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) return { ...defaultState(), ...JSON.parse(raw) };
+    if (raw) {
+      const merged = { ...defaultState(), ...JSON.parse(raw) };
+      merged.perks = merged.perks || {};
+      merged.killsSincePerk = merged.killsSincePerk || 0;
+      const story = merged.story || {};
+      merged.story = {
+        done: story.done || [], choices: story.choices || {}, flags: story.flags || {},
+        buffs: { dmg: 0, hull: 0, harvest: 0, ...(story.buffs || {}) }
+      };
+      return merged;
+    }
   } catch (e) { /* 存檔損壞時以新存檔開始 */ }
   return defaultState();
 }
@@ -138,12 +221,15 @@ const gearPower = () => Object.values(S.equipped).reduce((sum, uid) => {
 }, 0);
 const dps = () => {
   let v = (9 + up('firepower') * 7.5) * (1 + companionPower() / 220) + gearPower() * .55;
+  v *= (1 + perkCount('firepower') * .12) * (1 + S.story.buffs.dmg);
   if (Date.now() < S.buffDpsUntil) v *= 2;
   return v;
 };
-const maxFleetHp = () => 100 + up('hull') * 46 + gearPower() * 1.4;
+const maxFleetHp = () => (100 + up('hull') * 46 + gearPower() * 1.4)
+  * (1 + perkCount('shield') * .15) * (1 + S.story.buffs.hull);
 const harvestRate = () => { // 每秒金幣
   let v = (1.1 + up('harvest') * .85) * (1 + (up('port') - 1) * .14);
+  v *= (1 + perkCount('resources') * .2) * (1 + S.story.buffs.harvest);
   if (Date.now() < S.buffHarvestUntil) v *= 1.8;
   return v;
 };
@@ -174,11 +260,16 @@ function log(msg) {
   logLines.unshift(msg); logLines.length = Math.min(logLines.length, 4);
   $('#battle-log').innerHTML = logLines.map(l => `<div>${l}</div>`).join('');
 }
-function modal(html) {
-  $('#modal-root').innerHTML = `<div class="modal-back"><div class="modal">${html}</div></div>`;
+function modal(html, wide = false) {
+  $('#modal-root').innerHTML = `<div class="modal-back"><div class="modal${wide ? ' wide' : ''}">${html}</div></div>`;
+  if (typeof scene !== 'undefined') scene.setPaused(true);
   return $('#modal-root .modal');
 }
-function closeModal() { $('#modal-root').innerHTML = ''; }
+function closeModal() {
+  $('#modal-root').innerHTML = '';
+  if (typeof scene !== 'undefined') scene.setPaused(false);
+  setTimeout(processQueue, 60);
+}
 
 function portraitSVG(c) {
   const h = c.hue;
@@ -202,6 +293,8 @@ const scene = new BattleScene($('#gl'), {
   onFrame: (dt) => tick(dt)
 });
 scene.speed = S.speed;
+scene.setManualControl(!S.auto);
+document.body.classList.toggle('auto-mode', S.auto);
 
 let enemy = null;
 function spawnEnemy() {
@@ -225,6 +318,28 @@ function damageNumber(text, cls = '') {
 }
 
 const skillCd = { orbital: 0, shield: 0, overdrive: 0 };
+let salvoCd = 0, focusUntil = 0, pendingPerk = false, storyNotified = new Set();
+const salvoCooldown = () => 4 * Math.pow(.85, perkCount('missiles'));
+const focusActive = () => Date.now() < focusUntil;
+function fireSalvo() {
+  if (S.auto || salvoCd > 0 || !enemy || $('#modal-root').innerHTML) return false;
+  salvoCd = salvoCooldown();
+  scene.salvo();
+  const cs = scene.getCombatState();
+  const amount = dps() * 3.4 * (1 + perkCount('missiles') * .3) * (1 + cs.rangeBonus) * (focusActive() ? 1.3 : 1);
+  hurtEnemy(amount, true);
+  log(`主炮齊射命中${focusActive() ? '（集火加成）' : ''}${cs.rangeBonus > .15 ? '（近距離加成）' : ''}`);
+  renderCombatButtons();
+  return true;
+}
+function activateFocus() {
+  if (S.auto) return;
+  focusUntil = Date.now() + 6000;
+  scene.setFocus(true);
+  $('#focus-marker').hidden = false;
+  log('集火鎖定敵艦：6 秒內傷害 +30%');
+  toast('集火鎖定！傷害 +30%');
+}
 let shieldUntil = 0, dmgAcc = 0, dmgTimer = 0, eventTimer = 75, saveTimer = 0, hudTimer = 0;
 
 function castSkill(id) {
@@ -258,8 +373,9 @@ function hurtEnemy(amount, crit = false) {
 function killEnemy() {
   const isBoss = enemy.type === 'boss';
   const scale = Math.pow(1.35, S.stage - 1);
-  const credits = Math.round(enemy.def.credits * scale * (1 + (up('port') - 1) * .1));
-  const alloy = Math.round(enemy.def.alloy * scale);
+  const resMult = 1 + perkCount('resources') * .2;
+  const credits = Math.round(enemy.def.credits * scale * (1 + (up('port') - 1) * .1) * resMult);
+  const alloy = Math.round(enemy.def.alloy * scale * resMult);
   gain(S, 'credits', credits); gain(S, 'alloy', alloy);
   if (isBoss) gain(S, 'gems', 25);
   S.totalKills++; S.daily.kills = (S.daily.kills || 0) + 1;
@@ -274,23 +390,44 @@ function killEnemy() {
   }
   if (isBoss) { S.stage++; S.kills = 0; toast(`星域 ${S.stage} 已開啟`); }
   else S.kills++;
+  S.killsSincePerk++;
+  if (isBoss || S.killsSincePerk >= 5) { S.killsSincePerk = 0; pendingPerk = true; }
   spawnEnemy(); refreshHud(); save();
+  setTimeout(processQueue, 700);
 }
 
+const keysDown = new Set(); let joyVec = { x: 0, y: 0 };
+function updateMoveInput() {
+  let forward = 0, lateral = 0;
+  if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) forward += 1;
+  if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) forward -= 1;
+  if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) lateral += 1;
+  if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) lateral -= 1;
+  forward += -joyVec.y; lateral += joyVec.x;
+  scene.setMoveVector(forward, lateral);
+}
 function tick(dt) {
   if (!enemy) spawnEnemy();
+  updateMoveInput();
+  const cs = scene.getCombatState();
   // 掛機採集
   gain(S, 'credits', harvestRate() * dt);
   gain(S, 'alloy', harvestRate() * .38 * dt);
-  // 戰鬥傷害
-  const crit = Math.random() < dt * .5;
-  hurtEnemy(dps() * dt * (crit ? 2.2 : 1), crit && dps() > 0);
+  // 戰鬥傷害：手動模式自動火力較低，靠移動近戰、集火與齊射補上；AUTO 全自動
+  const critRate = .5 + perkCount('crit') * .35;
+  const crit = Math.random() < dt * critRate;
+  const critMult = 2.2 * (1 + perkCount('crit') * .25);
+  const modeMult = S.auto ? 1 : .62;
+  const effDps = dps() * modeMult * (1 + cs.rangeBonus) * (focusActive() ? 1.3 : 1);
+  hurtEnemy(effDps * dt * (crit ? critMult : 1), crit && dps() > 0);
   dmgTimer += dt;
   if (dmgTimer > .55 && dmgAcc > 0) { damageNumber(fmt(dmgAcc)); dmgAcc = 0; dmgTimer = 0; }
-  // 敵方傷害
+  // 敵方傷害：移動閃避 + 強化閃避，距離越遠傷害越低
   if (Date.now() > shieldUntil) {
     scene.setShield(false);
-    S.fleetHp -= enemy.dps * dt;
+    const evasion = Math.min(.65, cs.evasion + perkCount('evasion') * .09);
+    const rangeFactor = Math.max(.55, Math.min(1.15, cs.distance / 19));
+    S.fleetHp -= enemy.dps * dt * (1 - evasion) * rangeFactor;
     if (S.fleetHp <= 0) {
       S.fleetHp = maxFleetHp() * .55;
       S.kills = Math.max(0, S.kills - 2);
@@ -299,15 +436,29 @@ function tick(dt) {
     }
   }
   // 自動維修
-  S.fleetHp = Math.min(maxFleetHp(), S.fleetHp + maxFleetHp() * .004 * dt * up('hull'));
+  S.fleetHp = Math.min(maxFleetHp(),
+    S.fleetHp + maxFleetHp() * .004 * dt * up('hull') * (1 + perkCount('repair') * .6));
   // 技能冷卻與 AUTO
   let cdChanged = false;
   for (const id in skillCd) if (skillCd[id] > 0) { skillCd[id] = Math.max(0, skillCd[id] - dt); cdChanged = true; }
-  if (S.auto) for (const s of SKILLS) if (skillCd[s.id] <= 0) castSkill(s.id);
+  if (salvoCd > 0) { salvoCd = Math.max(0, salvoCd - dt); renderCombatButtons(); }
+  if (focusUntil && !focusActive()) {
+    focusUntil = 0; scene.setFocus(false); $('#focus-marker').hidden = true;
+  }
+  if (S.auto) {
+    for (const s of SKILLS) if (skillCd[s.id] <= 0) castSkill(s.id);
+    if (salvoCd <= 0 && enemy) { // AUTO 也會自動齊射維持掛機效率
+      salvoCd = salvoCooldown(); scene.salvo();
+      hurtEnemy(dps() * 3.4 * (1 + perkCount('missiles') * .3), true);
+    }
+  }
   if (cdChanged) renderSkills();
   // 隨機事件
   eventTimer -= dt;
-  if (eventTimer <= 0) { eventTimer = 80 + Math.random() * 60; showEvent(); }
+  if (eventTimer <= 0) {
+    eventTimer = 80 + Math.random() * 60;
+    if (!pendingPerk && !nextStoryChapter()) showEvent();
+  }
   // 存檔與 HUD
   saveTimer += dt; hudTimer += dt;
   if (saveTimer > 3) { saveTimer = 0; save(); }
@@ -324,6 +475,97 @@ function showEvent() {
     const result = ev.choices[+btn.dataset.choice].apply(S);
     closeModal(); toast(result); log(`${ev.title}：${result}`); refreshHud(); save();
   });
+}
+
+// ---------- 三選一強化 ----------
+function applyPerk(id) {
+  S.perks[id] = perkCount(id) + 1;
+  if (id === 'shield') S.fleetHp = Math.min(maxFleetHp(), S.fleetHp + maxFleetHp() * .2);
+  if (id === 'repair') S.fleetHp = Math.min(maxFleetHp(), S.fleetHp + maxFleetHp() * .35);
+  if (id === 'cache') { gain(S, 'gems', 35); gain(S, 'alloy', 160 * S.stage); }
+  const def = PERKS.find(x => x.id === id);
+  toast(`強化取得：${def.name}（${S.perks[id]} 層）`);
+  log(`艦隊強化：${def.name} Lv.${S.perks[id]}`);
+  renderPerkBar(); refreshHud(); save();
+}
+function showPerkChoice() {
+  const pool = [...PERKS].sort(() => Math.random() - .5).slice(0, 3);
+  if (S.auto) { // AUTO 掛機不中斷，自動隨機選一項
+    applyPerk(pool[(Math.random() * pool.length) | 0].id);
+    return;
+  }
+  const m = modal(`<h2>艦隊強化 · 三選一</h2>
+    <p>這一波敵艦已被擊退。選擇一項強化立即生效，可與既有強化疊加。</p>
+    <div class="perk-grid">${pool.map(perk => `
+      <button class="perk-card" data-perk="${perk.id}">
+        <span class="perk-ico">${perk.icon}</span>
+        <h3>${perk.name}</h3><p>${perk.desc}</p>
+        <span class="owned">${perkCount(perk.id) ? `目前 ${perkCount(perk.id)} 層 → ${perkCount(perk.id) + 1} 層` : '新強化'}</span>
+      </button>`).join('')}</div>`, true);
+  m.querySelectorAll('[data-perk]').forEach(btn => btn.onclick = () => {
+    applyPerk(btn.dataset.perk); closeModal();
+  });
+}
+function renderPerkBar() {
+  const owned = PERKS.filter(perk => perkCount(perk.id) > 0);
+  $('#perk-bar').innerHTML = owned.map(perk =>
+    `<span class="perk-chip">${perk.icon} ${perk.name} <b>×${perkCount(perk.id)}</b></span>`).join('');
+}
+
+// ---------- 劇情任務與抉擇 ----------
+const nextStoryChapter = () => STORY.find(ch => S.stage >= ch.stage && !S.story.done.includes(ch.id));
+function showStory(chapter) {
+  const lines = chapter.lines(S);
+  let idx = 0;
+  const renderLine = () => {
+    const [speaker, text] = lines[idx];
+    const last = idx >= lines.length - 1;
+    const m = modal(`<div class="story-progress">${chapter.title} · ${idx + 1} / ${lines.length}</div>
+      <div class="story-speaker">${speaker}</div>
+      <p class="story-text">${text}</p>
+      <div class="actions"><button class="btn primary" id="story-next">${last ? '做出抉擇' : '下一句'}</button></div>`);
+    m.querySelector('#story-next').onclick = () => { if (last) renderChoices(); else { idx++; renderLine(); } };
+  };
+  const renderChoices = () => {
+    const m = modal(`<div class="story-progress">${chapter.title}</div>
+      <h2 style="margin-top:8px">你的抉擇</h2>
+      <div class="actions" style="flex-direction:column">${chapter.choices.map((c, i) =>
+        `<button class="btn ${i === 0 ? 'primary' : 'ghost'}" data-story-choice="${i}">${c.label}
+          <span class="choice-desc">${c.desc}</span></button>`).join('')}</div>`);
+    m.querySelectorAll('[data-story-choice]').forEach(btn => btn.onclick = () => {
+      const i = +btn.dataset.storyChoice;
+      const result = chapter.choices[i].apply(S);
+      S.story.done.push(chapter.id);
+      S.story.choices[chapter.id] = chapter.choices[i].label;
+      save(); refreshHud(); renderPerkBar();
+      const m2 = modal(`<div class="story-progress">${chapter.title} · 完成</div>
+        <p class="story-text" style="margin-top:14px">${result}</p>
+        <div class="actions"><button class="btn primary" id="story-done">回到戰場</button></div>`);
+      m2.querySelector('#story-done').onclick = closeModal;
+    });
+  };
+  renderLine();
+}
+// 佇列：強化優先，其次劇情；AUTO 時劇情只提示不打斷掛機
+function processQueue() {
+  if ($('#modal-root').innerHTML) return;
+  if (pendingPerk) { pendingPerk = false; showPerkChoice(); return; }
+  const chapter = nextStoryChapter();
+  if (chapter) {
+    $('#story-badge').hidden = false;
+    if (!S.auto) { $('#story-badge').hidden = true; showStory(chapter); }
+    else if (!storyNotified.has(chapter.id)) {
+      storyNotified.add(chapter.id);
+      toast(`新劇情解鎖：${chapter.title}（點「劇情」查看）`);
+    }
+  } else $('#story-badge').hidden = true;
+}
+function renderCombatButtons() {
+  const btn = $('#btn-salvo'), cd = $('#salvo-cd');
+  if (!btn) return;
+  btn.disabled = salvoCd > 0 || S.auto;
+  cd.textContent = S.auto ? 'AUTO' : salvoCd > 0 ? salvoCd.toFixed(1) : '';
+  btn.querySelector('small').textContent = S.auto ? '自動齊射中' : '空白鍵';
 }
 
 // ---------- HUD ----------
@@ -344,7 +586,16 @@ function refreshHud() {
   }
   $('#fleet-hp').style.width = Math.max(0, S.fleetHp / maxFleetHp() * 100) + '%';
   $('#fleet-hp-text').textContent = `${fmt(S.fleetHp)} / ${fmt(maxFleetHp())}`;
-  $('#fleet-sub').textContent = `火力 ${fmt(dps())}/秒 · 採集 ${harvestRate().toFixed(1)} 金幣/秒`;
+  const cs = scene.getCombatState();
+  $('#fleet-sub').textContent = S.auto
+    ? `AUTO 掛機中 · 火力 ${fmt(dps())}/秒 · 採集 ${harvestRate().toFixed(1)} 金幣/秒`
+    : `手動操控 · 距敵 ${cs.distance.toFixed(0)} · 近戰加成 +${Math.round(cs.rangeBonus * 100)}% · 閃避 ${Math.round(Math.min(.65, cs.evasion + perkCount('evasion') * .09) * 100)}%`;
+  if (focusActive()) {
+    const p = scene.project(scene.enemyCenter());
+    const marker = $('#focus-marker');
+    marker.style.left = p.x + 'px'; marker.style.top = p.y + 'px';
+  }
+  renderCombatButtons();
   $('#btn-speed').textContent = `速度 ${S.speed}×`;
   const autoBtn = $('#btn-auto');
   autoBtn.textContent = `AUTO ${S.auto ? '開' : '關'}`;
@@ -364,7 +615,22 @@ $('#btn-speed').onclick = () => {
   S.speed = S.speed >= 3 ? 1 : S.speed + 1;
   scene.speed = S.speed; refreshHud(); save();
 };
-$('#btn-auto').onclick = () => { S.auto = !S.auto; refreshHud(); save(); toast(`AUTO 技能${S.auto ? '開啟' : '關閉'}`); };
+$('#btn-auto').onclick = () => {
+  S.auto = !S.auto;
+  scene.setManualControl(!S.auto);
+  document.body.classList.toggle('auto-mode', S.auto);
+  refreshHud(); save();
+  toast(S.auto ? 'AUTO 掛機開啟：自動移動、齊射與技能' : '手動操控：WASD／搖桿移動，點擊敵艦集火，空白鍵齊射');
+  if (!S.auto) setTimeout(processQueue, 300);
+};
+$('#btn-story').onclick = () => {
+  const chapter = nextStoryChapter();
+  if (chapter) { $('#story-badge').hidden = true; showStory(chapter); }
+  else toast(S.story.done.length >= STORY.length
+    ? '劇情已全數完成，星港的傳說還在繼續'
+    : `下一章將於星域 ${STORY[S.story.done.length].stage} 解鎖（已完成 ${S.story.done.length} / ${STORY.length} 章）`);
+};
+$('#btn-salvo').addEventListener('pointerdown', e => { e.preventDefault(); fireSalvo(); });
 $('#btn-camera').onclick = () => scene.resetCamera();
 
 // ---------- 分頁面板 ----------
@@ -699,8 +965,14 @@ function renderSettings() {
       <div class="stat-line"><span>夥伴招募</span><b>${S.pulls} 次</b></div>
       <div class="stat-line"><span>存檔方式</span><b>本機存檔（離線收益上限 12 小時）</b></div>
     </div>
+    <div class="sec-title">玩法進度</div>
+    <div class="card">
+      <div class="stat-line"><span>劇情章節</span><b>${S.story.done.length} / ${STORY.length} 章</b></div>
+      <div class="stat-line"><span>已選強化</span><b>${Object.values(S.perks).reduce((a, b) => a + b, 0)} 層</b></div>
+      <div class="stat-line"><span>操控模式</span><b>${S.auto ? 'AUTO 掛機' : '手動操控'}</b></div>
+    </div>
     <div class="sec-title">操作</div>
-    <div class="card"><p>拖曳畫面旋轉鏡頭，滾輪或雙指縮放。艦隊會自動戰鬥與採集；離開遊戲後也會累積離線收益，上限 12 小時。</p>
+    <div class="card"><p>手動模式：WASD／方向鍵或左下搖桿移動旗艦（靠近敵艦火力加成、橫移閃避），點擊敵艦集火，空白鍵或「主炮齊射」按鈕開火，Q／E／R 施放技能。每擊破 5 艘敵艦或 BOSS 可三選一強化；劇情隨星域解鎖。開啟 AUTO 後艦隊自動移動、齊射與施放技能掛機。拖曳畫面旋轉鏡頭，滾輪或雙指縮放。離線收益上限 12 小時。</p>
       <div class="row" style="margin-top:10px">
         <button class="btn ghost grow" id="set-camera">鏡頭重置</button>
         <button class="btn ghost grow" id="set-save">立即存檔</button>
@@ -717,20 +989,84 @@ function renderSettings() {
     m.querySelector('#reset-cancel').onclick = closeModal;
     m.querySelector('#reset-ok').onclick = () => {
       localStorage.removeItem(SAVE_KEY);
-      S = defaultState(); enemy = null; spawnEnemy();
-      closeModal(); openTab('battle'); refreshHud(); renderSkills(); save();
+      S = defaultState(); enemy = null; pendingPerk = false; salvoCd = 0; focusUntil = 0;
+      storyNotified = new Set();
+      scene.setManualControl(true); scene.resetFlagship(); scene.setFocus(false);
+      document.body.classList.remove('auto-mode');
+      $('#focus-marker').hidden = true;
+      spawnEnemy();
+      closeModal(); openTab('battle'); refreshHud(); renderSkills(); renderPerkBar(); save();
       toast('存檔已重置，回到星域 1');
     };
   };
 }
+
+// ---------- 手動操控輸入 ----------
+window.addEventListener('keydown', e => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  keysDown.add(e.code);
+  if (e.code === 'Space') fireSalvo();
+  if (e.code === 'KeyF') activateFocus();
+  if (e.code === 'KeyQ') castSkill('orbital');
+  if (e.code === 'KeyE') castSkill('shield');
+  if (e.code === 'KeyR') castSkill('overdrive');
+});
+window.addEventListener('keyup', e => keysDown.delete(e.code));
+window.addEventListener('blur', () => { keysDown.clear(); joyVec = { x: 0, y: 0 }; });
+
+// 虛擬搖桿（觸控／滑鼠皆可）
+(() => {
+  const joy = $('#joystick'), knob = $('#joystick-knob');
+  let activeId = null;
+  const setKnob = (dx, dy) => { knob.style.transform = `translate(${dx}px,${dy}px)`; };
+  const handle = e => {
+    const rect = joy.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    let dx = e.clientX - cx, dy = e.clientY - cy;
+    const max = rect.width / 2 - 8, len = Math.hypot(dx, dy);
+    if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+    joyVec = { x: dx / max, y: dy / max };
+    setKnob(dx, dy);
+  };
+  joy.addEventListener('pointerdown', e => {
+    if (S.auto) { toast('AUTO 掛機中，關閉 AUTO 即可手動操控'); return; }
+    activeId = e.pointerId; joy.setPointerCapture(activeId); handle(e); e.preventDefault();
+  });
+  joy.addEventListener('pointermove', e => { if (e.pointerId === activeId) handle(e); });
+  const end = e => {
+    if (e.pointerId !== activeId) return;
+    activeId = null; joyVec = { x: 0, y: 0 }; setKnob(0, 0);
+  };
+  joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
+})();
+
+// 點擊／輕觸敵艦集火（與拖曳旋轉鏡頭區分）；滑鼠準星
+(() => {
+  const canvas = $('#gl'), crosshair = $('#crosshair');
+  let downAt = 0, downX = 0, downY = 0;
+  canvas.addEventListener('pointerdown', e => { downAt = Date.now(); downX = e.clientX; downY = e.clientY; });
+  canvas.addEventListener('pointerup', e => {
+    const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+    if (!S.auto && moved < 8 && Date.now() - downAt < 350 && currentTab === 'battle'
+        && !$('#modal-root').innerHTML) activateFocus();
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || S.auto) { crosshair.hidden = true; return; }
+    crosshair.hidden = false;
+    crosshair.style.left = e.clientX + 'px'; crosshair.style.top = e.clientY + 'px';
+  });
+  canvas.addEventListener('pointerleave', () => { crosshair.hidden = true; });
+})();
 
 // ---------- 啟動：每日重置與離線收益 ----------
 function init() {
   if (S.dailyDate !== today()) { S.dailyDate = today(); S.daily = {}; S.claimed = {}; }
   if (!S.market.length) genMarket();
   S.fleetHp = Math.min(S.fleetHp || maxFleetHp(), maxFleetHp());
-  spawnEnemy(); renderTabs(); renderSkills(); refreshHud();
-  log('艦隊進入戰鬥位置，主炮開火');
+  spawnEnemy(); renderTabs(); renderSkills(); renderPerkBar(); refreshHud();
+  log(S.auto ? 'AUTO 掛機中，艦隊自動戰鬥' : '手動操控：WASD／搖桿移動旗艦，點擊敵艦集火');
+  setTimeout(processQueue, 900);
   const elapsed = Math.min((Date.now() - (S.lastSeen || Date.now())) / 1000, 12 * 3600);
   if (elapsed > 90) {
     const credits = Math.round(harvestRate() * elapsed * .6);
