@@ -1,0 +1,153 @@
+name: 建置 Windows .exe 與 iOS IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows .exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: 安裝依賴
+        run: npm ci
+      - name: 建置 Windows portable .exe
+        run: npm run dist:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: 上傳 .exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EndlessStarport-windows-exe
+          path: release/*.exe
+          if-no-files-found: error
+
+  ios:
+    name: iOS unsigned IPA
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: 安裝依賴
+        run: npm ci
+      - name: 建置 web bundle
+        run: npm run build
+      - name: 產生 iOS 工程（Capacitor + Swift Package Manager）
+        run: |
+          npx cap add ios --packagemanager SPM
+          npx cap sync ios
+      - name: 補上 shared scheme（Capacitor 範本未附）
+        run: |
+          set -euo pipefail
+          SCHEME_DIR="ios/App/App.xcodeproj/xcshareddata/xcschemes"
+          mkdir -p "$SCHEME_DIR"
+          TARGET_ID="$(awk '/Begin PBXNativeTarget section/,/End PBXNativeTarget section/' ios/App/App.xcodeproj/project.pbxproj | grep -oE '[A-F0-9]{24} /\* App \*/ = \{' | head -n 1 | cut -d' ' -f1)"
+          echo "App target id: $TARGET_ID"
+          cat > "$SCHEME_DIR/App.xcscheme" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <Scheme LastUpgradeVersion="1600" version="1.7">
+             <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
+                <BuildActionEntries>
+                   <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">
+                      <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="$TARGET_ID" BuildableName="App.app" BlueprintName="App" ReferencedContainer="container:App.xcodeproj"/>
+                   </BuildActionEntry>
+                </BuildActionEntries>
+             </BuildAction>
+             <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES"/>
+             <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES" debugServiceExtension="internal" allowLocationSimulation="YES">
+                <BuildableProductRunnable runnableDebuggingMode="0">
+                   <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="$TARGET_ID" BuildableName="App.app" BlueprintName="App" ReferencedContainer="container:App.xcodeproj"/>
+                </BuildableProductRunnable>
+             </LaunchAction>
+             <ProfileAction buildConfiguration="Release" shouldUseLaunchSchemeArgsEnv="YES" savedToolIdentifier="" useCustomWorkingDirectory="NO" debugDocumentVersioning="YES">
+                <BuildableProductRunnable runnableDebuggingMode="0">
+                   <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="$TARGET_ID" BuildableName="App.app" BlueprintName="App" ReferencedContainer="container:App.xcodeproj"/>
+                </BuildableProductRunnable>
+             </ProfileAction>
+             <AnalyzeAction buildConfiguration="Debug"/>
+             <ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"/>
+          </Scheme>
+          EOF
+          ls -l "$SCHEME_DIR"
+      - name: 無簽名建置 .app
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            ONLY_ACTIVE_ARCH=NO
+      - name: 打包 unsigned .ipa
+        run: |
+          set -euo pipefail
+          APP_PATH="$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -type d | head -n 1)"
+          if [ -z "$APP_PATH" ]; then echo "找不到 .app 產物"; exit 1; fi
+          echo "找到 app: $APP_PATH"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          (cd build/ipa && zip -qry ../../EndlessStarport-unsigned.ipa Payload)
+          ls -lh EndlessStarport-unsigned.ipa
+      - name: 上傳 .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EndlessStarport-ios-unsigned-ipa
+          path: EndlessStarport-unsigned.ipa
+          if-no-files-found: error
+
+  release:
+    name: 發布 GitHub Release
+    needs: [windows, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 下載建置產物
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: 整理下載檔
+        run: |
+          set -euo pipefail
+          mkdir -p dist-files
+          find artifacts -type f \( -name '*.exe' -o -name '*.ipa' \) -exec cp {} dist-files/ \;
+          ls -lh dist-files
+      - name: 發布到固定下載 Release（可重跑、覆寫資產）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="latest-build"
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-files/* --repo "$GH_REPO" --clobber
+            gh release edit "$TAG" --repo "$GH_REPO" \
+              --title "無盡星港 最新建置下載" \
+              --notes "Windows .exe 與 iOS unsigned .ipa 最新建置（commit ${{ github.sha }}）。iOS 為未簽名 IPA，需用 Sideloadly / AltStore 以自己的 Apple ID 側載，免費帳號約 7 天需續簽。"
+          else
+            gh release create "$TAG" dist-files/* --repo "$GH_REPO" \
+              --title "無盡星港 最新建置下載" \
+              --notes "Windows .exe 與 iOS unsigned .ipa 最新建置（commit ${{ github.sha }}）。iOS 為未簽名 IPA，需用 Sideloadly / AltStore 以自己的 Apple ID 側載，免費帳號約 7 天需續簽。"
+          fi
