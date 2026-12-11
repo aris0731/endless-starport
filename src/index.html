@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#07090c">
+<title>無盡星港</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <div id="vignette"></div>
+  <div id="dmg-layer"></div>
+
+  <header id="topbar">
+    <div class="brand">
+      <div class="brand-mark">港</div>
+      <div>
+        <div class="brand-name">無盡星港</div>
+        <div class="brand-sub" id="stage-label">星域 1</div>
+      </div>
+    </div>
+    <div id="resources"></div>
+  </header>
+
+  <section id="battle-hud">
+    <div class="combatant enemy-box">
+      <div class="combatant-head"><span id="enemy-name">敵艦</span><span id="enemy-hp-text"></span></div>
+      <div class="bar enemy-bar"><div id="enemy-hp"></div></div>
+      <div class="combatant-sub" id="enemy-sub"></div>
+    </div>
+    <div class="combatant fleet-box">
+      <div class="combatant-head"><span>我方艦隊</span><span id="fleet-hp-text"></span></div>
+      <div class="bar fleet-bar"><div id="fleet-hp"></div></div>
+      <div class="combatant-sub" id="fleet-sub"></div>
+    </div>
+    <div id="battle-log"></div>
+    <div id="skill-row"></div>
+    <div id="battle-controls">
+      <button id="btn-speed" class="ctl">速度 1×</button>
+      <button id="btn-auto" class="ctl">AUTO 關</button>
+      <button id="btn-camera" class="ctl">鏡頭重置</button>
+    </div>
+    <div id="drag-hint">拖曳旋轉鏡頭 · 滾輪／雙指縮放</div>
+  </section>
+
+  <main id="panel" hidden>
+    <div id="panel-head">
+      <h2 id="panel-title"></h2>
+      <button id="panel-close" aria-label="關閉">✕</button>
+    </div>
+    <div id="panel-body"></div>
+  </main>
+
+  <nav id="tabbar"></nav>
+  <div id="toast"></div>
+  <div id="modal-root"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
