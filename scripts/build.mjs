@@ -21,4 +21,6 @@ await build({
 
 await copyFile(join(root, 'src/index.html'), join(www, 'index.html'));
 await copyFile(join(root, 'src/style.css'), join(www, 'style.css'));
+await copyFile(join(root, 'src/favicon-32.png'), join(www, 'favicon-32.png'));
+await copyFile(join(root, 'src/apple-touch-icon-180.png'), join(www, 'apple-touch-icon-180.png'));
 console.log('www 建置完成');
