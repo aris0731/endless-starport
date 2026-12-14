@@ -52,6 +52,30 @@ jobs:
         run: |
           npx cap add ios --packagemanager SPM
           npx cap sync ios
+      - name: 套用 App 圖示（1024 universal）
+        run: |
+          set -euo pipefail
+          ICONSET="ios/App/App/Assets.xcassets/AppIcon.appiconset"
+          mkdir -p "$ICONSET"
+          rm -f "$ICONSET"/*.png
+          cp build/icon.png "$ICONSET/AppIcon-1024.png"
+          cat > "$ICONSET/Contents.json" <<'EOF'
+          {
+            "images": [
+              {
+                "filename": "AppIcon-1024.png",
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024"
+              }
+            ],
+            "info": {
+              "author": "xcode",
+              "version": 1
+            }
+          }
+          EOF
+          ls -l "$ICONSET"
       - name: 補上 shared scheme（Capacitor 範本未附）
         run: |
           set -euo pipefail
